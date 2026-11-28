@@ -647,6 +647,18 @@ function synthesizeOpenDomainExpertAnswer(params: {
       : `بخصوص سؤالك لوحدة **${unitName}**، يندرج هذا الموضوع تحت تصنيف **${matchedTax.taxonomy_l1_ar}** (\`${matchedTax.taxonomy_l1_id}\` — ${matchedTax.taxonomy_l3_ar}). هل تود توضيح بند محدد من الملفات أو اقتراح ضابط رقابي مناسب له؟`;
   }
 
+  if (llmFailureCode === 'LLM_QUOTA_EXCEEDED') {
+    return isEnglish
+      ? `The free-tier Gemini API daily quota was exceeded (429 RESOURCE_EXHAUSTED). Upgrading to a paid tier increases your quota—you can select a billing-enabled API key in **Settings > Secrets**, or retry after the quota resets. Meanwhile, you can still ask about your uploaded documents, historical incidents, or edit RCSA proposals immediately.`
+      : `تم استنفاد الحد اليومي لخطة Gemini المجانية (429 RESOURCE_EXHAUSTED). يمكنك الترقية إلى خطة مدفوعة لزيادة الحصة باختيار مفتاح API مفعّل عليه الفوترة من لوحة **Settings > Secrets** أو إعادة المحاولة بعد تجدد الحصة، بينما لا يزال بإمكانك الاستفسار عن الملفات المرفوعة وتعديل التوصيات فوراً.`;
+  }
+
+  if (llmFailureCode === 'LLM_API_KEY_ERROR') {
+    return isEnglish
+      ? `The Gemini API key could not be authorized. Please check or select a valid API key in **Settings > Secrets**. Meanwhile, document-grounded Q&A and RCSA proposal edits remain available.`
+      : `تعذر التحقق من صلاحية مفتاح Gemini API؛ يرجى مراجعة المفتاح في لوحة **Settings > Secrets**. لا يزال بإمكانك الاستفسار عن الملفات المرفوعة وتعديل التوصيات مباشرة.`;
+  }
+
   if (llmFailureCode === 'LLM_UNAVAILABLE') {
     return isEnglish
       ? `The AI chat service is experiencing temporary high demand right now. Please resend your general question in a few seconds, or ask anything about your uploaded documents and assessment proposals for an immediate answer.`
@@ -3483,12 +3495,27 @@ export async function sendAgentMessage(
     ragBundle,
   });
 
+  const normMsgPre = normalizeTextForRag(userMessageText);
+  const userRequestedRcsaGenerationPre = Boolean(
+    !editOutcome.handled &&
+      normMsgPre.match(
+        /تحليل المستند|تحليل الملف|تحليل كافه|حلل المستند|حلل الملف|حلل ال? ?sop|توليد|استخراج|استخرج|بناء مصفوف|مصفوفه rcsa|اعمل rcsa|المخاطر والضوابط المقترح|اقتراح قائمه المخاطر|اقترح المخاطر|طلع المخاطر|طلع الريسك|المخاطر من الملف|المخاطر من المستند|\b(?:extract|generate|build|create|identify|propose)\s+(?:the\s+)?(?:rcsa|risks?|controls?)\b|\b(?:analyze|analyse)\s+(?:the\s+)?(?:uploaded\s+)?(?:sop|file|files|document|documents)\b|\bgenerate\s+rcsa\b/i
+      )
+  );
+  const totalSessionDocReadableChunksPre = ragBundle.session_documents.reduce(
+    (sum, d) => sum + d.chunks.filter((c) => c.content_text && c.content_text.trim().length >= 8).length,
+    0
+  );
+
   let agentReplyText = '';
   let effectiveCitations = ragRelevant ? citations : [];
 
   if (editOutcome.handled) {
     agentReplyText = editOutcome.reply_text_ar;
     effectiveCitations = [];
+  } else if (userRequestedRcsaGenerationPre && totalSessionDocReadableChunksPre > 0) {
+    // Proposal extraction step below generates the structured reply directly; skip redundant chat LLM call to conserve quota.
+    agentReplyText = '';
   } else if (!ragRelevant) {
     // Route 1: Unrelated / General Question -> Pure LLM ONLY (zero RAG excerpts, zero unit/incident/proposal injection)
     const pureLlmSystemPrompt =
@@ -3697,6 +3724,14 @@ ${ragBundle.audit_findings.length > 0 ? `\nأبرز ملاحظات التفتي�
               return `${i + 1}. **${p.data.risk_title_ar || p.data.process_name_ar}** (${p.data.risk_id}) — ${lvl} (نسبة التأكد: ${pct}%)`;
             })
             .join('\n');
+    } else if (!agentReplyText && userRequestedRcsaGeneration) {
+      agentReplyText = userIsEnglishMsg
+        ? existingState.proposals.length > 0
+          ? `All readable sections from the current files for **${session.unit.name_ar}** have already been extracted into **${existingState.proposals.length}** existing proposals. Upload additional files or request edits to any existing proposal.`
+          : `No new operational risks could be extracted from the current files for **${session.unit.name_ar}**. Please ensure the uploaded documents contain clear process steps or controls.`
+        : existingState.proposals.length > 0
+          ? `تم استخراج كافة المخاطر المتاحة من الملفات الحالية لوحدة **${session.unit.name_ar}** مسبقاً (**${existingState.proposals.length}** توصيات قائمة). يمكنك رفع ملفات إضافية أو طلب تعديل أي توصية مباشرة.`
+          : `لم يتم العثور على مخاطر إضافية قابلة للاستخراج من الملفات الحالية لوحدة **${session.unit.name_ar}**. يرجى التأكد من احتواء المستندات على إجراءات أو ضوابط واضحة.`;
     }
   }
 

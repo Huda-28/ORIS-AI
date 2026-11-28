@@ -1,6 +1,11 @@
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import { db } from './db.js';
+import {
+  isGeminiModelInCooldown,
+  markGeminiModelCooldown,
+  parseGeminiErrorInfo,
+} from './llm-adapter.js';
 
 export interface CitationReference {
   document_id: string;
@@ -709,6 +714,9 @@ async function embedTextsWithGemini(texts: string[]): Promise<number[][] | null>
   if (!geminiKey || process.env.NODE_ENV === 'test' || texts.length === 0) {
     return null;
   }
+  if (isGeminiModelInCooldown(geminiKey, 'gemini-embedding-2')) {
+    return null;
+  }
   try {
     const ai = new GoogleGenAI({
       apiKey: geminiKey,
@@ -726,7 +734,11 @@ async function embedTextsWithGemini(texts: string[]): Promise<number[][] | null>
       return result.embeddings.map((e) => e.values || []);
     }
     return null;
-  } catch {
+  } catch (err: any) {
+    const info = parseGeminiErrorInfo(err);
+    if (info.category === 'QUOTA_EXHAUSTED' || info.category === 'RATE_LIMIT') {
+      markGeminiModelCooldown(geminiKey, 'gemini-embedding-2', info.retryDelaySeconds);
+    }
     return null;
   }
 }

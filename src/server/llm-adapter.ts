@@ -198,9 +198,156 @@ export interface LlmChatMessage {
   content: string;
 }
 
+export type GeminiErrorCategory =
+  | 'QUOTA_EXHAUSTED'
+  | 'RATE_LIMIT'
+  | 'AUTH_ERROR'
+  | 'NOT_FOUND'
+  | 'TRANSIENT'
+  | 'UNKNOWN';
+
+export interface ParsedGeminiErrorInfo {
+  category: GeminiErrorCategory;
+  isDailyQuota: boolean;
+  retryDelaySeconds: number;
+  conciseMessage: string;
+}
+
+/**
+ * Parse Google GenAI error payloads cleanly without leaking massive raw JSON blobs.
+ */
+export function parseGeminiErrorInfo(errOrMessage: unknown): ParsedGeminiErrorInfo {
+  const raw =
+    typeof errOrMessage === 'string'
+      ? errOrMessage
+      : String((errOrMessage as any)?.message || errOrMessage || 'Gemini request failed');
+
+  const is429 =
+    /\b429\b/.test(raw) || /RESOURCE_EXHAUSTED/i.test(raw) || /quota exceeded/i.test(raw);
+  const isDailyQuota =
+    is429 &&
+    (/PerDay/i.test(raw) ||
+      /requests per day/i.test(raw) ||
+      /GenerateRequestsPerDay/i.test(raw));
+
+  let retryDelaySeconds = 0;
+  const retrySecMatch = raw.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
+  if (retrySecMatch) {
+    retryDelaySeconds = Number(retrySecMatch[1]) || 0;
+  } else {
+    const humanRetryMatch = raw.match(/retry in\s+(?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s/i);
+    if (humanRetryMatch) {
+      const h = Number(humanRetryMatch[1] || 0);
+      const m = Number(humanRetryMatch[2] || 0);
+      const s = Math.ceil(Number(humanRetryMatch[3] || 0));
+      retryDelaySeconds = h * 3600 + m * 60 + s;
+    }
+  }
+
+  if (is429) {
+    const effectiveDaily = isDailyQuota || retryDelaySeconds >= 60;
+    const effectiveDelay =
+      retryDelaySeconds > 0 ? retryDelaySeconds : effectiveDaily ? 3600 : 15;
+    return {
+      category: effectiveDaily ? 'QUOTA_EXHAUSTED' : 'RATE_LIMIT',
+      isDailyQuota: effectiveDaily,
+      retryDelaySeconds: effectiveDelay,
+      conciseMessage: effectiveDaily
+        ? 'Gemini API daily free-tier quota exceeded (429 RESOURCE_EXHAUSTED).'
+        : 'Gemini API short-term rate limit reached (429).',
+    };
+  }
+
+  if (
+    /PERMISSION_DENIED/i.test(raw) ||
+    /API_KEY_INVALID/i.test(raw) ||
+    /\b403\b/.test(raw) ||
+    /API key not valid/i.test(raw)
+  ) {
+    return {
+      category: 'AUTH_ERROR',
+      isDailyQuota: false,
+      retryDelaySeconds: 0,
+      conciseMessage: 'Gemini API key invalid or permission denied.',
+    };
+  }
+
+  if (/NOT_FOUND/i.test(raw) || /\b404\b/.test(raw)) {
+    return {
+      category: 'NOT_FOUND',
+      isDailyQuota: false,
+      retryDelaySeconds: 0,
+      conciseMessage: 'Requested Gemini model not found or unsupported.',
+    };
+  }
+
+  if (/\b(503|500|UNAVAILABLE|DEADLINE_EXCEEDED|ECONNRESET|ETIMEDOUT|fetch failed)\b/i.test(raw)) {
+    return {
+      category: 'TRANSIENT',
+      isDailyQuota: false,
+      retryDelaySeconds: 1,
+      conciseMessage: 'Temporary Gemini service unavailability.',
+    };
+  }
+
+  return {
+    category: 'UNKNOWN',
+    isDailyQuota: false,
+    retryDelaySeconds: 0,
+    conciseMessage: raw.slice(0, 240),
+  };
+}
+
+// Per-key, per-model cooldown timestamps so exhausted free-tier models are skipped cleanly
+const geminiModelCooldownUntil = new Map<string, number>();
+
+function geminiCooldownKey(apiKey: string, model: string): string {
+  const keyTag = apiKey.slice(-8) || 'nokey';
+  return `${keyTag}:${model}`;
+}
+
+export function isGeminiModelInCooldown(apiKey: string, model: string, nowMs = Date.now()): boolean {
+  const until = geminiModelCooldownUntil.get(geminiCooldownKey(apiKey, model));
+  if (!until) return false;
+  if (nowMs >= until) {
+    geminiModelCooldownUntil.delete(geminiCooldownKey(apiKey, model));
+    return false;
+  }
+  return true;
+}
+
+export function markGeminiModelCooldown(
+  apiKey: string,
+  model: string,
+  seconds: number,
+  nowMs = Date.now()
+): void {
+  const boundedSeconds = Math.max(1, Math.min(seconds, 24 * 3600));
+  geminiModelCooldownUntil.set(
+    geminiCooldownKey(apiKey, model),
+    nowMs + boundedSeconds * 1000
+  );
+}
+
+export function resetGeminiCooldownsForTest(): void {
+  geminiModelCooldownUntil.clear();
+  lastGeminiDiagnostic = null;
+}
+
+export function getGeminiModelFallbackPlan<T extends { model: string }>(
+  apiKey: string,
+  candidates: T[],
+  nowMs = Date.now()
+): T[] {
+  const active = candidates.filter((c) => !isGeminiModelInCooldown(apiKey, c.model, nowMs));
+  return active;
+}
+
 let lastGeminiDiagnostic: {
   at: string;
   model: string;
+  code?: 'LLM_QUOTA_EXCEEDED' | 'LLM_API_KEY_ERROR' | 'LLM_UNAVAILABLE';
+  retryAfterSeconds?: number;
   error: string;
   attempts?: Array<{ model: string; error: string }>;
 } | null = null;
@@ -254,6 +401,8 @@ export interface LlmConfigStatus {
   lastGeminiDiagnostic?: {
     at: string;
     model: string;
+    code?: 'LLM_QUOTA_EXCEEDED' | 'LLM_API_KEY_ERROR' | 'LLM_UNAVAILABLE';
+    retryAfterSeconds?: number;
     error: string;
     attempts?: Array<{ model: string; error: string }>;
   } | null;
@@ -421,6 +570,190 @@ export async function generateLlmCompletion(
   }
 }
 
+export interface GeminiPlanStep {
+  model: string;
+  thinkingLevel?: ThinkingLevel;
+  retryOnTransientMs?: number;
+}
+
+export interface GeminiCallResult {
+  success: boolean;
+  text: string;
+  modelUsed?: string;
+  code?: 'LLM_QUOTA_EXCEEDED' | 'LLM_API_KEY_ERROR' | 'LLM_UNAVAILABLE';
+  retryAfterSeconds?: number;
+  error?: string;
+}
+
+/**
+ * Shared server-side Gemini caller with:
+ * - Per-model daily-quota cooldown tracking (avoids hammering exhausted models with 429s)
+ * - Automatic fallback from `gemini-4-hydrogen` to `gemini-3.1-flash-lite`
+ * - Strict compliance with Gemini 4 SDK config rules (no deprecated sampling params)
+ * - Graceful exponential backoff on transient 500/503/short-RPM errors
+ */
+export async function callGeminiGenerateContentWithFallback(params: {
+  apiKey?: string;
+  contents: any;
+  systemInstruction?: string;
+  responseMimeType?: string;
+  responseSchema?: any;
+  plans?: GeminiPlanStep[];
+}): Promise<GeminiCallResult> {
+  const geminiKey = (params.apiKey || getServerGeminiApiKey() || '').trim();
+  if (!geminiKey || process.env.NODE_ENV === 'test') {
+    return { success: false, text: '', code: 'LLM_UNAVAILABLE' };
+  }
+
+  const defaultPlans: GeminiPlanStep[] = [
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOnTransientMs: 700 },
+    { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 500 },
+  ];
+  const candidatePlans = params.plans && params.plans.length > 0 ? params.plans : defaultPlans;
+  const activePlans = getGeminiModelFallbackPlan(geminiKey, candidatePlans);
+
+  if (activePlans.length === 0) {
+    const retryAfter = lastGeminiDiagnostic?.retryAfterSeconds || 3600;
+    return {
+      success: false,
+      text: '',
+      code: 'LLM_QUOTA_EXCEEDED',
+      retryAfterSeconds: retryAfter,
+      error:
+        lastGeminiDiagnostic?.error ||
+        'Gemini API free-tier quota exceeded. Please try again later or select a billing-enabled API key in Settings > Secrets.',
+    };
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey: geminiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  const attemptLogs: Array<{ model: string; error: string }> = [];
+  let sawQuotaExhausted = false;
+  let sawAuthError = false;
+  let maxRetryAfter = 0;
+  let lastConciseError = '';
+
+  const invokeOnce = async (
+    plan: GeminiPlanStep
+  ): Promise<{ text?: string; info?: ParsedGeminiErrorInfo }> => {
+    try {
+      const config: any = {};
+      if (params.systemInstruction) {
+        config.systemInstruction = params.systemInstruction;
+      }
+      if (params.responseMimeType) {
+        config.responseMimeType = params.responseMimeType;
+      }
+      if (params.responseSchema) {
+        config.responseSchema = params.responseSchema;
+      }
+      if (plan.thinkingLevel) {
+        config.thinkingConfig = { thinkingLevel: plan.thinkingLevel };
+      }
+
+      const response = await ai.models.generateContent({
+        model: plan.model,
+        contents: params.contents,
+        config: Object.keys(config).length > 0 ? config : undefined,
+      });
+
+      const rawPartsText =
+        response?.candidates?.[0]?.content?.parts
+          ?.filter((p: any) => !p.thought && typeof p.text === 'string')
+          .map((p: any) => p.text)
+          .join('') || '';
+      const text = (response.text || rawPartsText || '').trim();
+      if (text) {
+        return { text };
+      }
+      return {
+        info: {
+          category: 'TRANSIENT',
+          isDailyQuota: false,
+          retryDelaySeconds: 1,
+          conciseMessage: `Empty response from ${plan.model}`,
+        },
+      };
+    } catch (err: any) {
+      return { info: parseGeminiErrorInfo(err) };
+    }
+  };
+
+  for (const plan of activePlans) {
+    let outcome = await invokeOnce(plan);
+
+    if (
+      !outcome.text &&
+      outcome.info &&
+      (outcome.info.category === 'TRANSIENT' ||
+        (outcome.info.category === 'RATE_LIMIT' && outcome.info.retryDelaySeconds <= 3)) &&
+      plan.retryOnTransientMs
+    ) {
+      const waitMs =
+        outcome.info.category === 'RATE_LIMIT'
+          ? Math.min(2500, outcome.info.retryDelaySeconds * 1000)
+          : plan.retryOnTransientMs;
+      await new Promise((r) => setTimeout(r, waitMs));
+      outcome = await invokeOnce(plan);
+    }
+
+    if (outcome.text) {
+      lastGeminiDiagnostic = null;
+      return {
+        success: true,
+        text: outcome.text,
+        modelUsed: plan.model,
+      };
+    }
+
+    const info = outcome.info!;
+    lastConciseError = info.conciseMessage;
+    attemptLogs.push({ model: plan.model, error: info.conciseMessage });
+
+    if (info.category === 'QUOTA_EXHAUSTED' || info.category === 'RATE_LIMIT') {
+      sawQuotaExhausted = true;
+      maxRetryAfter = Math.max(maxRetryAfter, info.retryDelaySeconds);
+      markGeminiModelCooldown(geminiKey, plan.model, info.retryDelaySeconds);
+    } else if (info.category === 'AUTH_ERROR') {
+      sawAuthError = true;
+    } else if (info.category === 'NOT_FOUND') {
+      markGeminiModelCooldown(geminiKey, plan.model, 3600);
+    }
+  }
+
+  const failureCode: GeminiCallResult['code'] = sawAuthError
+    ? 'LLM_API_KEY_ERROR'
+    : sawQuotaExhausted
+      ? 'LLM_QUOTA_EXCEEDED'
+      : 'LLM_UNAVAILABLE';
+
+  if (attemptLogs.length > 0) {
+    lastGeminiDiagnostic = {
+      at: new Date().toISOString(),
+      model: attemptLogs[0].model,
+      code: failureCode,
+      retryAfterSeconds: maxRetryAfter || undefined,
+      error: lastConciseError,
+      attempts: attemptLogs,
+    };
+  }
+
+  return {
+    success: false,
+    text: '',
+    code: failureCode,
+    retryAfterSeconds: maxRetryAfter || undefined,
+    error: lastConciseError,
+  };
+}
+
 /**
  * Elevated Autonomous LLM Completion for the AI Agent with full Multi-Turn Conversation Memory:
  * 1. Uses local Ollama / OpenAI-compatible server when configured and reachable.
@@ -453,109 +786,47 @@ export async function generateAgentAutonomousCompletion(
   }
 
   let lastError: string | undefined;
+  let lastCode: string | undefined;
   const geminiKey = getServerGeminiApiKey();
   if (geminiKey && process.env.NODE_ENV !== 'test') {
-    const ai = new GoogleGenAI({
-      apiKey: geminiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
     const systemInstruction = messages
-      .filter(m => m.role === 'system')
-      .map(m => m.content)
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
       .join('\n\n');
     const dialogueTurns = normalizeGeminiDialogueTurns(messages);
 
-    const attemptLogs: Array<{ model: string; error: string }> = [];
-    const primaryPlan: Array<{
-      model: string;
-      thinkingLevel?: ThinkingLevel;
-      retryOn503Ms?: number;
-    }> = options?.fastGeneralChat
+    const primaryPlan: GeminiPlanStep[] = options?.fastGeneralChat
       ? [
-          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOn503Ms: 800 },
-          { model: 'gemini-3.1-flash-lite', retryOn503Ms: 600 },
+          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOnTransientMs: 800 },
+          { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 600 },
         ]
       : [
           {
             model: 'gemini-4-hydrogen',
             thinkingLevel: chosenOption.id === 'qwen-0.5b' ? ThinkingLevel.LOW : ThinkingLevel.MEDIUM,
-            retryOn503Ms: 800,
+            retryOnTransientMs: 800,
           },
-          { model: 'gemini-3.1-flash-lite', retryOn503Ms: 600 },
+          { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 600 },
         ];
 
-    const callGeminiModel = async (model: string, thinkingLevel?: ThinkingLevel): Promise<{ text?: string; error?: string; transient503?: boolean }> => {
-      try {
-        const config: any = {};
-        if (systemInstruction) {
-          config.systemInstruction = systemInstruction;
-        }
-        // Per Gemini 4 SDK guidance, do NOT pass deprecated sampling parameters (temperature, topP, topK) to gemini-4-* models
-        if (!model.startsWith('gemini-4-') && !model.startsWith('gemini-3')) {
-          config.temperature = options?.temperature ?? chosenOption.temperature;
-        }
-        if (thinkingLevel) {
-          config.thinkingConfig = { thinkingLevel };
-        }
+    const geminiRes = await callGeminiGenerateContentWithFallback({
+      apiKey: geminiKey,
+      contents: dialogueTurns,
+      systemInstruction: systemInstruction || undefined,
+      plans: primaryPlan,
+    });
 
-        const response = await ai.models.generateContent({
-          model,
-          contents: dialogueTurns,
-          config: Object.keys(config).length > 0 ? config : undefined,
-        });
-
-        const rawPartsText =
-          response?.candidates?.[0]?.content?.parts
-            ?.filter((p: any) => !p.thought && typeof p.text === 'string')
-            .map((p: any) => p.text)
-            .join('') || '';
-        const text = (response.text || rawPartsText || '').trim();
-        if (text) {
-          return { text };
-        }
-        return { error: `Empty response from ${model}`, transient503: true };
-      } catch (err: any) {
-        const msg = String(err?.message || `Gemini request failed (${model})`);
-        const isTransient = /\b(503|500|UNAVAILABLE|DEADLINE_EXCEEDED|ECONNRESET|ETIMEDOUT|fetch failed)\b/i.test(msg);
-        return { error: msg, transient503: isTransient };
-      }
-    };
-
-    for (const plan of primaryPlan) {
-      let res = await callGeminiModel(plan.model, plan.thinkingLevel);
-      if (!res.text && res.transient503 && plan.retryOn503Ms) {
-        attemptLogs.push({ model: plan.model, error: String(res.error || '').slice(0, 600) });
-        await new Promise((r) => setTimeout(r, plan.retryOn503Ms));
-        res = await callGeminiModel(plan.model, plan.thinkingLevel);
-      }
-
-      if (res.text) {
-        lastGeminiDiagnostic = null;
-        return {
-          success: true,
-          content: res.text,
-          modelUsed: plan.model,
-          profileId: chosenOption.id,
-        };
-      }
-
-      lastError = res.error;
-      attemptLogs.push({ model: plan.model, error: String(res.error || '').slice(0, 600) });
-      console.warn(`[LLM Adapter] Gemini (${plan.model}) failed:`, res.error);
-    }
-
-    if (attemptLogs.length > 0) {
-      lastGeminiDiagnostic = {
-        at: new Date().toISOString(),
-        model: attemptLogs[0].model,
-        error: attemptLogs[0].error,
-        attempts: attemptLogs,
+    if (geminiRes.success && geminiRes.text) {
+      return {
+        success: true,
+        content: geminiRes.text,
+        modelUsed: geminiRes.modelUsed || 'gemini-4-hydrogen',
+        profileId: chosenOption.id,
       };
     }
+
+    lastError = geminiRes.error;
+    lastCode = geminiRes.code;
   }
 
   return {
@@ -563,7 +834,7 @@ export async function generateAgentAutonomousCompletion(
     content: '',
     modelUsed: chosenOption.ollama_tag,
     profileId: chosenOption.id,
-    code: lastError ? 'LLM_UNAVAILABLE' : 'LLM_NOT_CONFIGURED',
+    code: lastCode || (lastError ? 'LLM_UNAVAILABLE' : 'LLM_NOT_CONFIGURED'),
     error: lastError,
   };
 }
@@ -733,93 +1004,73 @@ export async function generateStructuredRcsaProposalsWithLlm(params: {
   }
 
   if (geminiKey && geminiKey.trim().length > 0) {
-    const ai = new GoogleGenAI({
+    const geminiRes = await callGeminiGenerateContentWithFallback({
       apiKey: geminiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-    const geminiPlan: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
-      {
-        model: 'gemini-4-hydrogen',
-        thinkingLevel: chosenOption.id === 'qwen-0.5b' ? ThinkingLevel.LOW : ThinkingLevel.HIGH,
-      },
-      { model: 'gemini-3.1-flash-lite' },
-    ];
-    for (const plan of geminiPlan) {
-      try {
-        const config: any = {
-          systemInstruction: systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                chunk_id: { type: Type.STRING },
-                process_name_ar: { type: Type.STRING },
-                strategic_objective_ar: { type: Type.STRING },
-                risk_title_ar: { type: Type.STRING },
-                risk_description_ar: { type: Type.STRING },
-                inherent_frequency_ar: { type: Type.STRING },
-                estimated_loss_egp: { type: Type.NUMBER },
-                confidence_level: { type: Type.STRING },
-                confidence_score_pct: { type: Type.NUMBER },
-                confidence_reason_ar: { type: Type.STRING },
-                controls: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      control_name_ar: { type: Type.STRING },
-                      control_type: { type: Type.STRING },
-                      automation_level: { type: Type.STRING },
-                      control_frequency_ar: { type: Type.STRING },
-                      control_owner_ar: { type: Type.STRING },
-                      control_description_ar: { type: Type.STRING },
-                    },
-                    required: [
-                      'control_name_ar',
-                      'control_type',
-                      'automation_level',
-                      'control_frequency_ar',
-                      'control_description_ar',
-                    ],
-                  },
+      contents: userPrompt,
+      systemInstruction: systemPrompt,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            chunk_id: { type: Type.STRING },
+            process_name_ar: { type: Type.STRING },
+            strategic_objective_ar: { type: Type.STRING },
+            risk_title_ar: { type: Type.STRING },
+            risk_description_ar: { type: Type.STRING },
+            inherent_frequency_ar: { type: Type.STRING },
+            estimated_loss_egp: { type: Type.NUMBER },
+            confidence_level: { type: Type.STRING },
+            confidence_score_pct: { type: Type.NUMBER },
+            confidence_reason_ar: { type: Type.STRING },
+            controls: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  control_name_ar: { type: Type.STRING },
+                  control_type: { type: Type.STRING },
+                  automation_level: { type: Type.STRING },
+                  control_frequency_ar: { type: Type.STRING },
+                  control_owner_ar: { type: Type.STRING },
+                  control_description_ar: { type: Type.STRING },
                 },
+                required: [
+                  'control_name_ar',
+                  'control_type',
+                  'automation_level',
+                  'control_frequency_ar',
+                  'control_description_ar',
+                ],
               },
-              required: [
-                'chunk_id',
-                'process_name_ar',
-                'strategic_objective_ar',
-                'risk_title_ar',
-                'risk_description_ar',
-                'confidence_level',
-                'confidence_score_pct',
-                'controls',
-              ],
             },
           },
-        };
-        if (plan.thinkingLevel) {
-          config.thinkingConfig = { thinkingLevel: plan.thinkingLevel };
-        }
-        const response = await ai.models.generateContent({
-          model: plan.model,
-          contents: userPrompt,
-          config,
-        });
-        const rawJson = (response.text || '').trim();
-        if (rawJson) {
-          const parsed = parseResilientLlmJson(rawJson);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
-          }
-        }
-      } catch {
-        // Try next Gemini model or fall through to deterministic semantic extractor
+          required: [
+            'chunk_id',
+            'process_name_ar',
+            'strategic_objective_ar',
+            'risk_title_ar',
+            'risk_description_ar',
+            'confidence_level',
+            'confidence_score_pct',
+            'controls',
+          ],
+        },
+      },
+      plans: [
+        {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: chosenOption.id === 'qwen-0.5b' ? ThinkingLevel.LOW : ThinkingLevel.HIGH,
+          retryOnTransientMs: 700,
+        },
+        { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 500 },
+      ],
+    });
+    if (geminiRes.success && geminiRes.text) {
+      const parsed = parseResilientLlmJson(geminiRes.text);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
       }
     }
   }
@@ -1065,27 +1316,41 @@ export async function runLlmSelfCritiquePass(params: {
 
   const itemsJson = JSON.stringify(items.slice(0, 18));
 
-  if (geminiKey && geminiKey.trim().length > 0) {
+  if (status.isConfigured) {
     try {
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `راجع وحسّن العناصر التالية وأعد JSON Array:\n${itemsJson}`,
-        config: {
-          systemInstruction: critiqueSystemPrompt,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-        },
-      });
-      const parsed = parseResilientLlmJson((response.text || '').trim());
+      const res = await generateLlmCompletion(
+        [
+          { role: 'system', content: critiqueSystemPrompt },
+          { role: 'user', content: `راجع وحسّن العناصر التالية وأعد JSON Array:\n${itemsJson}` },
+        ],
+        { modelProfile: chosenOption.id, responseFormatJson: true, timeoutMs: 35000 }
+      );
+      if (res.success && res.content) {
+        const parsed = parseResilientLlmJson(res.content);
+        const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : null;
+        if (arr && arr.length > 0) return arr;
+      }
+    } catch {
+      // Fall through to Gemini
+    }
+  }
+
+  if (geminiKey && geminiKey.trim().length > 0) {
+    const geminiRes = await callGeminiGenerateContentWithFallback({
+      apiKey: geminiKey,
+      contents: `راجع وحسّن العناصر التالية وأعد JSON Array:\n${itemsJson}`,
+      systemInstruction: critiqueSystemPrompt,
+      responseMimeType: 'application/json',
+      plans: [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOnTransientMs: 600 },
+        { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 500 },
+      ],
+    });
+    if (geminiRes.success && geminiRes.text) {
+      const parsed = parseResilientLlmJson(geminiRes.text);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed;
       }
-    } catch {
-      return items;
     }
   }
 
@@ -1206,26 +1471,21 @@ export async function extractConversationalProposalEditWithLlm(params: {
   }
 
   if (geminiKey && geminiKey.trim().length > 0) {
-    try {
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-        },
-      });
-      const parsed = parseResilientLlmJson((response.text || '').trim());
+    const geminiRes = await callGeminiGenerateContentWithFallback({
+      apiKey: geminiKey,
+      contents: userPrompt,
+      systemInstruction: systemPrompt,
+      responseMimeType: 'application/json',
+      plans: [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOnTransientMs: 600 },
+        { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 500 },
+      ],
+    });
+    if (geminiRes.success && geminiRes.text) {
+      const parsed = parseResilientLlmJson(geminiRes.text);
       if (parsed && typeof parsed === 'object') {
         return parsed as LlmConversationalProposalEditPlan;
       }
-    } catch {
-      return null;
     }
   }
 

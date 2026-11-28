@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { ThinkingLevel } from '@google/genai';
+import { callGeminiGenerateContentWithFallback } from './llm-adapter.js';
 import { getPythonExecutable } from './python-runtime.js';
 import {
   quarantinePromptInjection,
@@ -263,18 +264,9 @@ async function callGeminiVision(params: {
   base64Data: string;
   mimeType: string;
   prompt: string;
-}): Promise<string> {
-  const ai = new GoogleGenAI({
+}): Promise<{ text: string; modelUsed?: string; errorCode?: string }> {
+  const res = await callGeminiGenerateContentWithFallback({
     apiKey: params.apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
     contents: [
       {
         role: 'user',
@@ -289,15 +281,17 @@ async function callGeminiVision(params: {
         ],
       },
     ],
-    config: {
-      temperature: 0.1,
-      thinkingConfig: {
-        thinkingLevel: ThinkingLevel.LOW,
-      },
-    },
+    plans: [
+      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, retryOnTransientMs: 600 },
+      { model: 'gemini-3.1-flash-lite', retryOnTransientMs: 500 },
+    ],
   });
 
-  return (response.text || '').trim();
+  return {
+    text: res.text || '',
+    modelUsed: res.modelUsed,
+    errorCode: res.code,
+  };
 }
 
 /**
@@ -349,6 +343,8 @@ export async function parseDocumentWithVision(params: {
     : visionStatus.engine;
   let activeModelName = visionCallback ? 'vit-vlm-vision-parser' : visionStatus.modelName;
 
+  let lastVisionErrorCode: string | undefined;
+
   for (const img of images) {
     let rawOutput = '';
     try {
@@ -368,12 +364,15 @@ export async function parseDocumentWithVision(params: {
           prompt: VISION_RCSA_EXTRACTION_PROMPT,
         });
       } else if (visionStatus.engine === 'GEMINI_VIT_VLM') {
-        rawOutput = await callGeminiVision({
+        const visionCall = await callGeminiVision({
           apiKey: process.env.GEMINI_API_KEY || '',
           base64Data: img.base64Data,
           mimeType: img.mimeType,
           prompt: VISION_RCSA_EXTRACTION_PROMPT,
         });
+        rawOutput = visionCall.text;
+        if (visionCall.modelUsed) activeModelName = visionCall.modelUsed;
+        if (!rawOutput && visionCall.errorCode) lastVisionErrorCode = visionCall.errorCode;
       }
     } catch {
       rawOutput = '';
@@ -386,8 +385,12 @@ export async function parseDocumentWithVision(params: {
   }
 
   if (pageSections.length === 0) {
+    const quotaReason =
+      lastVisionErrorCode === 'LLM_QUOTA_EXCEEDED'
+        ? 'تم استنفاد الحصة اليومية لخدمة Gemini المجانية (429 RESOURCE_EXHAUSTED). يرجى الترقية إلى خطة مدفوعة أو اختيار مفتاح API مفعّل عليه الفوترة من Settings > Secrets، أو المحاولة لاحقاً.'
+        : 'تعذر استخلاص نصوص أو جداول مقروءة من الصور بالمحرك البصري.';
     return {
-      status: 'MANUAL_REQUIRED',
+      status: lastVisionErrorCode === 'LLM_QUOTA_EXCEEDED' ? 'VISION_UNAVAILABLE' : 'MANUAL_REQUIRED',
       text: '',
       engine: activeEngine,
       modelName: activeModelName,
@@ -395,7 +398,7 @@ export async function parseDocumentWithVision(params: {
       tablesDetected: 0,
       piiRedactions: 0,
       injectionQuarantined: false,
-      reason: 'تعذر استخلاص نصوص أو جداول مقروءة من الصور بالمحرك البصري.',
+      reason: quotaReason,
     };
   }
 
