@@ -180,7 +180,8 @@ test('Client Feedback 9 Remarks Verification Suite', async (t) => {
     assert.ok(defaultHtml.includes('#C00000'), 'Default report HTML must use template title color #C00000');
     assert.ok(defaultHtml.includes('Sakkal Majalla'), 'Default report HTML must include template font Sakkal Majalla');
     assert.equal(defaultHtml.includes('ضوابط الاحتساب'), false, 'Report HTML header must omit ضوابط الاحتساب banner row');
-    assert.equal(defaultHtml.includes('class="official-objective-row"'), false, 'Report HTML header must omit الأهداف الاستراتيجية banner row');
+    assert.ok(defaultHtml.includes('class="official-objective-row"'), 'Report HTML header must include الأهداف الاستراتيجية banner row');
+    assert.ok(defaultHtml.includes(model.strategic_objective_ar), 'Report HTML header must display the unit strategic objective');
 
     const emeraldHtml = buildOfficialRcsaReportHtml(model, { theme: 'nbe_emerald' });
     assert.ok(emeraldHtml.includes('#09331F') && emeraldHtml.includes('#006547'), 'Optional nbe_emerald theme remains supported');

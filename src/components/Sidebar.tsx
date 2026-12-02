@@ -63,10 +63,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'agent' as PageId,
-      label: t('ORIS AI · نظام المخاطر', 'ORIS AI'),
+      label: t('ORCA AI · نظام المخاطر', 'ORCA AI'),
       tooltip: t(
-        'ORIS AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية.',
-        'ORIS AI — Operational Risk Intelligence System for analyzing and assessing operational risks and controls.'
+        'ORCA AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية.',
+        'ORCA AI — Operational Risk Intelligence System for analyzing and assessing operational risks and controls.'
       ),
       icon: Bot,
       group: 'core',

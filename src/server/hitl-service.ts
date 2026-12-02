@@ -1,4 +1,10 @@
-import { getPythonExecutable } from './python-runtime.js';
+import {
+  getPythonExecutable,
+  resolvePythonExecutable,
+  isPythonUnavailableError,
+} from './python-runtime.js';
+import { invokeNodeRcsaFallback } from './node-rcsa-fallback.js';
+import { extractDocumentInNodeSync } from './node-document-fallback.js';
 import { execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -36,23 +42,34 @@ export type ValueProvenanceLabel =
  * Python is the single authoritative calculation layer; no financial or RRF formulas are reproduced in JS/TS.
  */
 export function invokePythonEngineBridge(payload: Record<string, any>): any {
-  const inputJson = JSON.stringify({
+  const fullPayload = {
     ...payload,
     sqlite_db_path: payload.sqlite_db_path || DB_PATH,
-  });
-
-  const stdout = execFileSync(getPythonExecutable(), ['-m', 'rcsa_engine.cli_bridge'], {
-    cwd: path.resolve(process.cwd()),
-    input: inputJson,
-    encoding: 'utf-8',
-    maxBuffer: 32 * 1024 * 1024,
-  });
-
-  const parsed = JSON.parse(stdout);
-  if (parsed && parsed.error) {
-    throw new Error(`[Python Engine Error] ${parsed.error}`);
+  };
+  const pythonBin = resolvePythonExecutable();
+  if (!pythonBin) {
+    return invokeNodeRcsaFallback(fullPayload);
   }
-  return parsed;
+
+  try {
+    const stdout = execFileSync(pythonBin, ['-m', 'rcsa_engine.cli_bridge'], {
+      cwd: path.resolve(process.cwd()),
+      input: JSON.stringify(fullPayload),
+      encoding: 'utf-8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
+
+    const parsed = JSON.parse(stdout);
+    if (parsed && parsed.error) {
+      throw new Error(`[Python Engine Error] ${parsed.error}`);
+    }
+    return parsed;
+  } catch (err) {
+    if (isPythonUnavailableError(err)) {
+      return invokeNodeRcsaFallback(fullPayload);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -3780,14 +3797,36 @@ export function uploadSupportingDocumentForUnit(params: {
   let extractionReason = '';
   let decodedText = '';
   let extractMeta: any = {};
-  try {
-    extractMeta = JSON.parse(execFileSync(getPythonExecutable(), ['-m', 'rcsa_engine.document_extract', '--path', storedRelativePath], {
-      cwd: process.cwd(), encoding: 'utf-8', maxBuffer: 2 * 1024 * 1024, timeout: 60_000,
-    }));
-    decodedText = extractMeta.status === 'EXTRACTED' ? String(extractMeta.text || '') : '';
-    extractionReason = String(extractMeta.reason || '');
-  } catch (error: any) {
-    extractionReason = 'تعذر تشغيل استخلاص النص؛ يرجى مراجعة المستند يدويًا.';
+  const absStoredPath = path.resolve(storedRelativePath);
+  const pythonBin = resolvePythonExecutable();
+  if (pythonBin) {
+    try {
+      extractMeta = JSON.parse(execFileSync(pythonBin, ['-m', 'rcsa_engine.document_extract', '--path', storedRelativePath], {
+        cwd: process.cwd(), encoding: 'utf-8', maxBuffer: 2 * 1024 * 1024, timeout: 60_000,
+      }));
+      decodedText = extractMeta.status === 'EXTRACTED' ? String(extractMeta.text || '') : '';
+      extractionReason = String(extractMeta.reason || '');
+    } catch (error: any) {
+      if (isPythonUnavailableError(error)) {
+        try {
+          extractMeta = extractDocumentInNodeSync(absStoredPath);
+          decodedText = extractMeta.status === 'EXTRACTED' ? String(extractMeta.text || '') : '';
+          extractionReason = String(extractMeta.reason || '');
+        } catch {
+          extractionReason = 'تعذر تشغيل استخلاص النص؛ يرجى مراجعة المستند يدويًا.';
+        }
+      } else {
+        extractionReason = 'تعذر تشغيل استخلاص النص؛ يرجى مراجعة المستند يدويًا.';
+      }
+    }
+  } else {
+    try {
+      extractMeta = extractDocumentInNodeSync(absStoredPath);
+      decodedText = extractMeta.status === 'EXTRACTED' ? String(extractMeta.text || '') : '';
+      extractionReason = String(extractMeta.reason || '');
+    } catch {
+      extractionReason = 'تعذر تشغيل استخلاص النص؛ يرجى مراجعة المستند يدويًا.';
+    }
   }
   if (!decodedText.trim() && typeof contentText === 'string' && contentText.trim().length > 0) {
     decodedText = contentText.trim();

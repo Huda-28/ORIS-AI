@@ -236,17 +236,17 @@ export const OfficialRcsaReportModal: React.FC<OfficialRcsaReportModalProps> = (
         <div className={`${chromeBarBg} text-white px-5 py-3.5 border-b-3 border-[#F79646] flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0`}>
           <div className="flex items-center gap-3">
             <img
-              src="/assets/nbe-logo-white.png"
-              alt={t('البنك الأهلي المصري', 'National Bank of Egypt')}
+              src="/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg"
+              alt="ORCA AI Platform"
               referrerPolicy="no-referrer"
-              className="h-9 w-auto object-contain"
+              className="h-10 w-auto aspect-[16/9] object-contain rounded-lg bg-[#074723] border border-white/20"
             />
             <div className="border-r border-white/20 pr-3">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm sm:text-base font-extrabold text-white">
                   {t(
                     'معاينة وتصدير تقرير RCSA الرسمي المعتمد (PDF / Excel)',
-                    'Official NBE RCSA Report Preview & Export (PDF / Excel)'
+                    'ORCA AI Platform — Official RCSA Report Preview & Export (PDF / Excel)'
                   )}
                 </h3>
                 <span className="px-2 py-0.5 rounded bg-white text-[#963634] border border-[#F79646]/60 text-[10px] font-extrabold">
@@ -419,9 +419,23 @@ export const OfficialRcsaReportModal: React.FC<OfficialRcsaReportModalProps> = (
               <div className="border-2 border-black bg-white">
                 <div
                   data-testid="official-report-title-banner"
-                  className={`py-4 px-4 text-center text-lg sm:text-xl font-extrabold ${titleTextColor}`}
+                  className={`py-4 px-4 text-center text-lg sm:text-xl font-extrabold border-b-2 border-black ${titleTextColor}`}
                 >
                   {reportModel.title_ar}
+                </div>
+                {/* 2. Strategic Objectives Row */}
+                <div
+                  data-testid="official-report-objective-row"
+                  className="flex items-stretch min-h-[32px]"
+                >
+                  <div
+                    className={`w-36 shrink-0 ${headerBgHex} text-white text-xs font-bold flex items-center justify-center px-3 py-1.5 border-l-2 border-black`}
+                  >
+                    الأهداف الاستراتيجية
+                  </div>
+                  <div className="flex-1 px-4 py-1.5 text-xs sm:text-sm font-bold text-black flex items-center">
+                    {reportModel.strategic_objective_ar}
+                  </div>
                 </div>
               </div>
 

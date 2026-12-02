@@ -150,7 +150,7 @@ const MainAppContent: React.FC = () => {
         <div className="text-center text-[#09331F] dark:text-emerald-100 space-y-3 bg-white dark:bg-[#13201B] px-8 py-6 rounded-2xl border border-[#DCDAD5] dark:border-emerald-900/60 shadow-lg">
           <div className="w-10 h-10 border-4 border-[#006547] border-t-[#F79C1E] rounded-full animate-spin mx-auto" />
           <div className="text-sm font-bold">
-            {t('منصة RCSA - البنك الأهلي المصري', 'NBE Operational Risk RCSA Platform')}
+            {t('ORCA AI Platform — منصة RCSA', 'ORCA AI Platform')}
           </div>
           <div className="text-xs text-slate-600 dark:text-slate-300">
             {t('جارٍ تهيئة الجلسة المصرفية والتحقق من الصلاحيات...', 'Initializing banking session and permissions...')}

@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import type Database from 'better-sqlite3';
-import { getPythonExecutable } from './python-runtime.js';
+import { resolvePythonExecutable } from './python-runtime.js';
+import { extractDocumentInNodeSync } from './node-document-fallback.js';
 import { chunkExtractedDocumentText, countMarkdownTablesInText } from './table-chunker.js';
 
 function parseCSVLine(line: string): string[] {
@@ -478,14 +479,17 @@ export function registerReferenceSources(db: Database.Database): void {
   ).cnt;
   if (compDocExists && compChunksCount === 0 && fs.existsSync(compPdfAbsPath)) {
     try {
-      const extractMeta = JSON.parse(
-        execFileSync(getPythonExecutable(), ['-m', 'rcsa_engine.document_extract', '--path', compPdfRelPath], {
-          cwd: process.cwd(),
-          encoding: 'utf-8',
-          maxBuffer: 2 * 1024 * 1024,
-          timeout: 60_000,
-        })
-      );
+      const pythonBin = resolvePythonExecutable();
+      const extractMeta = pythonBin
+        ? JSON.parse(
+            execFileSync(pythonBin, ['-m', 'rcsa_engine.document_extract', '--path', compPdfRelPath], {
+              cwd: process.cwd(),
+              encoding: 'utf-8',
+              maxBuffer: 2 * 1024 * 1024,
+              timeout: 60_000,
+            })
+          )
+        : extractDocumentInNodeSync(compPdfAbsPath);
       const decodedText = extractMeta.status === 'EXTRACTED' ? String(extractMeta.text || '') : '';
       if (decodedText.trim()) {
         const detectedTables = Number(extractMeta?.table_count || 0) || countMarkdownTablesInText(decodedText);

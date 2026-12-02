@@ -1759,7 +1759,7 @@ export const RCSATablePage: React.FC<RCSATablePageProps> = ({
                         {t('لا توجد مسودة تقييم RCSA منشأة لهذه الوحدة التنظيمية بعد', 'No RCSA assessment draft created for this unit yet')}
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        {t('يمكنك إنشاء مسودة تقييم يدوية مباشرة للوحدة المختارة، أو الانتقال إلى نظام ORIS AI لرفع أدلة العمل واستخلاص مصفوفة المخاطر والضوابط تلقائياً.', 'Create a manual assessment draft directly or use ORIS AI to extract risks from documents.')}
+                        {t('يمكنك إنشاء مسودة تقييم يدوية مباشرة للوحدة المختارة، أو الانتقال إلى نظام ORCA AI لرفع أدلة العمل واستخلاص مصفوفة المخاطر والضوابط تلقائياً.', 'Create a manual assessment draft directly or use ORCA AI to extract risks from documents.')}
                       </p>
                       <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
                         {isMakerOrAdmin && (
@@ -1779,7 +1779,7 @@ export const RCSATablePage: React.FC<RCSATablePageProps> = ({
                           className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-[#09331F] dark:text-slate-100 border border-[#DCDAD5] dark:border-slate-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                         >
                           <Sparkles className="w-4 h-4 text-[#006547] dark:text-emerald-400" />
-                          <span>{t('استنباط المصفوفة من المستندات عبر ORIS AI', 'Extract Matrix via ORIS AI')}</span>
+                          <span>{t('استنباط المصفوفة من المستندات عبر ORCA AI', 'Extract Matrix via ORCA AI')}</span>
                         </button>
                       </div>
                     </div>

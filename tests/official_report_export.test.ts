@@ -130,6 +130,8 @@ test('Official RCSA Report Builder & PDF/Excel Export Suite', async (t) => {
 
     const html = buildOfficialRcsaReportHtml(model, { includeExtendedColumns: true });
     assert.ok(html.includes('نموذج المخاطر الافتراضي &quot;لعمليات القروض المشتركة&quot;'));
+    assert.ok(html.includes('class="official-objective-row"'));
+    assert.ok(html.includes('التركيز علي العملاء و تعظيم الأرباح'));
     assert.ok(html.includes('الأهداف الاستراتيجية'));
     assert.ok(html.includes('التقدير النهائي للمخاطرة ومدى فاعلية الإجراءات الرقابية المطبقة ككل'));
     assert.ok(html.includes('#963634'));
@@ -155,6 +157,7 @@ test('Official RCSA Report Builder & PDF/Excel Export Suite', async (t) => {
       assert.ok(modelJson.report_model);
       assert.equal(modelJson.report_model.risks.length, 8);
       assert.ok(modelJson.html_preview.includes('نموذج المخاطر الافتراضي'));
+      assert.ok(modelJson.html_preview.includes('class="official-objective-row"'));
 
       // 2. Export PDF report
       const pdfRes = await fetch(

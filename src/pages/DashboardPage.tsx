@@ -169,7 +169,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           </HoverTooltip>
 
           <HoverTooltip
-            title={t('ORIS AI · نظام الذكاء الاصطناعي للمخاطر', 'ORIS AI · Operational Risk Intelligence System')}
+            title={t('ORCA AI · نظام الذكاء الاصطناعي للمخاطر', 'ORCA AI · Operational Risk Intelligence System')}
             description={t(
               'نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية.',
               'Operational Risk Intelligence System to analyze documents and propose risks and controls.'
@@ -187,7 +187,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               className="min-h-10 px-3.5 py-2 rounded-xl bg-[#006547] hover:bg-[#09331F] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
               <Bot className="w-4 h-4 text-[#F79C1E]" />
-              <span>ORIS AI</span>
+              <span>ORCA AI</span>
             </button>
           </HoverTooltip>
         </div>

@@ -1,29 +1,54 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from './db.js';
 import { User, UserBURole } from '../types/index.js';
 
+const KNOWN_WEAK_SECRETS = new Set([
+  'nbe-rcsa-dev-secret-key-2026',
+  'nbe-rcsa-dev-secret-key-2026-development-only',
+  'nbe_rcsa_dev_secret_2026_change_in_prod',
+  'dev-secret',
+  'secret',
+]);
+
+let ephemeralAutoJwtSecret: string | null = null;
+let warnedAutoSecret = false;
+
+function isWeakOrPlaceholderSecret(secret: string | undefined): boolean {
+  const trimmed = (secret || '').trim();
+  if (!trimmed || trimmed.length < 16) return true;
+  const lower = trimmed.toLowerCase();
+  if (KNOWN_WEAK_SECRETS.has(lower)) return true;
+  if (lower.includes('change-me') || lower.includes('change_me') || lower.includes('change_in_prod')) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Secure JWT secret loader with fail-secure production policy.
+ * Secure JWT secret loader:
+ * - Uses RCSA_SECRET or JWT_SECRET from environment when configured with a strong non-placeholder value.
+ * - Otherwise automatically generates and caches a 256-bit (crypto.randomBytes(32)) in-memory signing key
+ *   so dev and published/production instances operate securely without hardcoded fallback keys.
  */
 export function getJwtSecret(): string {
-  const secret = process.env.RCSA_SECRET || process.env.JWT_SECRET;
-  
-  if (process.env.NODE_ENV === 'production') {
-    if (!secret || secret === 'nbe-rcsa-dev-secret-key-2026' || secret.includes('change-me')) {
-      throw new Error(
-        '[FATAL SECURITY] Production mode requires a cryptographically strong RCSA_SECRET or JWT_SECRET environment variable.'
-      );
-    }
+  const secret = (process.env.RCSA_SECRET || process.env.JWT_SECRET || '').trim();
+  if (secret && !isWeakOrPlaceholderSecret(secret)) {
     return secret;
   }
 
-  // Development fallback with explicit advisory
-  if (!secret) {
-    return 'nbe-rcsa-dev-secret-key-2026-development-only';
+  if (!ephemeralAutoJwtSecret) {
+    ephemeralAutoJwtSecret = crypto.randomBytes(32).toString('hex');
   }
-  return secret;
+  if (!warnedAutoSecret && process.env.NODE_ENV !== 'test') {
+    warnedAutoSecret = true;
+    console.warn(
+      '[Auth] RCSA_SECRET / JWT_SECRET is not configured with a strong value; using an automatically generated in-memory 256-bit signing key.'
+    );
+  }
+  return ephemeralAutoJwtSecret;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -67,7 +92,7 @@ export function generateToken(user: User): string {
       must_reset: user.must_reset_password,
     },
     secret,
-    { expiresIn: '8h' }
+    { expiresIn: '8h', algorithm: 'HS256' }
   );
 }
 
@@ -83,7 +108,7 @@ export function authenticate(req: AuthenticatedRequest, res: Response, next: Nex
   const token = authHeader.substring(7);
   try {
     const secret = getJwtSecret();
-    const payload = jwt.verify(token, secret) as { sub: string; must_reset?: boolean };
+    const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as { sub: string; must_reset?: boolean };
     const user = getUserWithRoles(payload.sub);
     if (!user) {
       return res.status(401).json({ error: 'المستخدم غير موجود أو تم تعطيل حسابه.' });

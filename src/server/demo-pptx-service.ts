@@ -50,6 +50,16 @@ const NBE_COLORS = {
 };
 
 function resolveWhiteLogoBase64(): string | null {
+  const orcaCandidates = [
+    path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg'),
+    path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg'),
+  ];
+  for (const p of orcaCandidates) {
+    if (fs.existsSync(p)) {
+      const buf = fs.readFileSync(p);
+      return `image/jpeg;base64,${buf.toString('base64')}`;
+    }
+  }
   const candidates = [
     path.resolve(process.cwd(), 'public', 'assets', 'nbe-logo-white.png'),
     path.resolve(process.cwd(), 'dist', 'assets', 'nbe-logo-white.png'),

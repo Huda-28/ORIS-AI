@@ -113,14 +113,14 @@ export const MethodologySlideBody: React.FC<{
                 </p>
               </div>
 
-              <div className="shrink-0 bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center justify-center min-w-[230px]">
+              <div className="shrink-0 bg-[#074723] border border-white/15 rounded-2xl p-5 flex flex-col items-center justify-center min-w-[230px]">
                 <img
-                  src="/assets/nbe-logo-white.png"
-                  alt="National Bank of Egypt"
-                  className="h-14 w-auto object-contain mb-3"
+                  src="/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg"
+                  alt="ORCA AI Platform"
+                  className="h-16 w-auto aspect-[16/9] object-contain rounded-lg mb-3"
                 />
                 <div className="text-xs font-bold text-emerald-100">
-                  {isAr ? 'تدقيق المنهجية والمخاطر والنماذج' : 'Methodology, Risk & Model Audit'}
+                  {isAr ? 'ORCA AI Platform · تدقيق المنهجية والنماذج' : 'ORCA AI Platform · Methodology & Model Audit'}
                 </div>
                 <div className="text-[11px] text-[#F79C1E] mt-0.5 font-mono tabular-nums">
                   Hybrid RAG · Python Decimal

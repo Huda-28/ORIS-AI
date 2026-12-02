@@ -605,9 +605,9 @@ export const ExecutiveAnalyticsSection: React.FC<ExecutiveAnalyticsSectionProps>
           <div className="px-4 py-3">
             <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1">
               <span className="flex items-center gap-1">
-                <span>{t('الخسارة السنوية الكامنة (EAL)', 'Inherent Annual Loss (EAL)')}</span>
+                <span>{t('الخسارة السنوية الكامنة (IAL)', 'Inherent Annual Loss (IAL)')}</span>
                 <InfoHint
-                  title={t('EAL — الخسارة السنوية الكامنة', 'Inherent EAL')}
+                  title={t('IAL — الخسارة السنوية الكامنة', 'Inherent IAL')}
                   description={t(
                     'إجمالي التعرض المالي المتوقع سنوياً (الأثر الفردي × التكرار السنوي) قبل خصم أثر الضوابط الرقابية.',
                     'Expected annual loss before applying control risk reduction factors.'
@@ -802,7 +802,7 @@ export const ExecutiveAnalyticsSection: React.FC<ExecutiveAnalyticsSectionProps>
                 viewBox="0 0 320 148"
                 className="w-full h-36 overflow-visible"
                 role="img"
-                aria-label={t('رسم بياني عمودي للتعرض المالي قبل وبعد الضوابط', 'Grouped bar chart comparing inherent vs residual EAL')}
+                aria-label={t('رسم بياني عمودي للتعرض المالي قبل وبعد الضوابط', 'Grouped bar chart comparing inherent vs residual IAL')}
               >
                 <defs>
                   <linearGradient id="rcsaInherentGrad" x1="0" y1="0" x2="0" y2="1">
@@ -878,7 +878,7 @@ export const ExecutiveAnalyticsSection: React.FC<ExecutiveAnalyticsSectionProps>
           >
             <div>
               <h4 className="text-xs font-extrabold text-[#09331F] dark:text-emerald-300">
-                {t('التقييم النهائي للمخاطرة', 'Overall Control Effectiveness')}
+                {t('التقييم النهائي للمخاطرة وفاعلية الضوابط', 'Risk assessment and control effectiveness')}
               </h4>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 {t('توزيع المخاطر حسب كفاية الضوابط وقبول الخطر', 'Risk breakdown by control adequacy & risk acceptance')}

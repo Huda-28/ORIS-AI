@@ -75,25 +75,25 @@ export const LoginPage: React.FC = () => {
           isRtl ? 'text-right' : 'text-left'
         }`}
       >
-        {/* Header with NBE Logo */}
-        <div className="bg-[#09331F] px-5 py-6 sm:p-7 text-white text-center relative border-b-2 border-[#F79C1E]">
-          <div className="w-48 sm:w-56 mx-auto mb-3">
+        {/* Header with ORCA AI Platform Logo */}
+        <div className="bg-[#074723] px-5 py-6 sm:p-7 text-white text-center relative border-b-2 border-[#F79C1E]">
+          <div className="w-56 sm:w-64 mx-auto mb-3 rounded-xl overflow-hidden shadow-md border border-[#F79C1E]/40 bg-[#074723]">
             <img
-              src="/assets/nbe-logo-white.png"
-              alt={t('البنك الأهلي المصري', 'National Bank of Egypt')}
+              src="/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg"
+              alt="ORCA AI Platform"
               referrerPolicy="no-referrer"
-              className="w-full h-auto object-contain"
+              className="w-full h-auto object-contain block"
             />
           </div>
           <h1 className="text-base sm:text-lg font-extrabold tracking-tight">
-            {t('بوابة تقييم المخاطر التشغيلية والرقابة', 'Operational Risk & Control Assessment Portal')}
+            {t('ORCA AI Platform — بوابة تقييم المخاطر والرقابة', 'ORCA AI Platform — Operational Risk & Control Portal')}
           </h1>
-          <p className="text-[11px] sm:text-xs text-emerald-200/90 mt-1 flex items-center justify-center gap-1.5">
+          <p className="text-[11px] sm:text-xs text-emerald-100/90 mt-1 flex items-center justify-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#F79C1E] shrink-0" />
             <span>
               {t(
-                'منظومة RCSA المركزية وفق معايير البنك المركزي المصري',
-                'Centralized RCSA Platform aligned with CBE Governance'
+                'منظومة RCSA المركزية وفق معايير الحوكمة والرقابة المصرفية',
+                'Centralized RCSA Platform aligned with Banking Governance Standards'
               )}
             </span>
           </p>
@@ -272,8 +272,8 @@ export const LoginPage: React.FC = () => {
 
       <div className="text-center text-[11px] text-slate-600 dark:text-slate-400 mt-4 max-w-md font-medium px-2">
         {t(
-          'منصة البنك الأهلي المصري لتقييم المخاطر التشغيلية © 2026. يخضع الدخول لسياسات الرقابة الداخلية وسجلات التدقيق المعتمدة.',
-          'Operational Risk RCSA Platform - National Bank of Egypt © 2026. Access subject to internal audit & security governance.'
+          'ORCA AI Platform © 2026. يخضع الدخول لسياسات الرقابة الداخلية وسجلات التدقيق المعتمدة.',
+          'ORCA AI Platform © 2026. Access subject to internal audit & security governance.'
         )}
       </div>
     </div>

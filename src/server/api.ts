@@ -1,4 +1,9 @@
-import { getPythonExecutable } from './python-runtime.js';
+import {
+  getPythonExecutable,
+  resolvePythonExecutable,
+  isPythonUnavailableError,
+} from './python-runtime.js';
+import { exportRcsaWorkbookInNode } from './node-xlsx-fallback.js';
 import { execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -893,7 +898,7 @@ function invokePhase2C(inputs: Record<string, any>): any {
 }
 
 /** Export approved, complete RCSA to the authentic bank workbook template. */
-apiRouter.get('/hitl/assessments/:id/export-xlsx', authenticate, (req: AuthenticatedRequest, res) => {
+apiRouter.get('/hitl/assessments/:id/export-xlsx', authenticate, async (req: AuthenticatedRequest, res) => {
   try {
     initHitlSchema(); initPhase2CSchema();
     const assessment = db.prepare(`
@@ -978,17 +983,33 @@ apiRouter.get('/hitl/assessments/:id/export-xlsx', authenticate, (req: Authentic
     const firstObjective = full.risks
       .map((r: any) => String(r?.current_draft_input?.strategic_objective || '').trim())
       .find((s: string) => s.length > 0) || 'التركيز علي العملاء و تعظيم الأرباح';
-    const contents = execFileSync(getPythonExecutable(), ['-m', exporterModule], {
-      input: JSON.stringify({
-        unit_id: assessment.unit_id,
-        unit_name_ar: assessment.unit_name_ar,
-        strategic_objective: firstObjective,
-        risks: full.risks,
-        phase2c,
-      }),
-      encoding: 'utf-8', maxBuffer: 32 * 1024 * 1024,
-    });
-    const bytes = Buffer.from(contents, 'base64');
+    const exportPayload = {
+      unit_id: assessment.unit_id,
+      unit_name_ar: assessment.unit_name_ar,
+      strategic_objective: firstObjective,
+      risks: full.risks,
+      phase2c,
+    };
+    let bytes: Buffer;
+    const pythonBin = resolvePythonExecutable();
+    if (pythonBin) {
+      try {
+        const contents = execFileSync(pythonBin, ['-m', exporterModule], {
+          input: JSON.stringify(exportPayload),
+          encoding: 'utf-8',
+          maxBuffer: 32 * 1024 * 1024,
+        });
+        bytes = Buffer.from(contents, 'base64');
+      } catch (err) {
+        if (isPythonUnavailableError(err)) {
+          bytes = await exportRcsaWorkbookInNode(exportPayload);
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      bytes = await exportRcsaWorkbookInNode(exportPayload);
+    }
     if (!bytes.length) throw new Error('The XLSX exporter returned an empty workbook');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     // Use the business unit's actual name and the recorded approval date, never an invented date.
@@ -1039,6 +1060,14 @@ function findChromiumHeadlessBinary(): string | null {
 
 function getLogoBase64DataUri(): string | undefined {
   try {
+    const orcaPath = path.resolve(
+      process.cwd(),
+      'public/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg'
+    );
+    if (fs.existsSync(orcaPath)) {
+      const b64 = fs.readFileSync(orcaPath).toString('base64');
+      return `data:image/jpeg;base64,${b64}`;
+    }
     const logoPath = path.resolve(process.cwd(), 'public/assets/nbe-logo-white.png');
     if (fs.existsSync(logoPath)) {
       const b64 = fs.readFileSync(logoPath).toString('base64');

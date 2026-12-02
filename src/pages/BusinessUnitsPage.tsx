@@ -1217,7 +1217,7 @@ export const BusinessUnitsPage: React.FC<BusinessUnitsPageProps> = ({
                                     }`}
                                   >
                                     <div className="text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                                      {t('الخسارة السنوية المتوقعة (الخطر الكامن):', 'Inherent EAL:')}
+                                      {t('الخسارة السنوية المتوقعة (الخطر الكامن - IAL):', 'Inherent IAL:')}
                                     </div>
                                     <div className="mt-1 font-mono text-[11px] text-slate-800 dark:text-slate-200 tabular-nums">
                                       {t('الأساس:', 'Base:')}{' '}

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ThinkingLevel } from '@google/genai';
 import { callGeminiGenerateContentWithFallback } from './llm-adapter.js';
-import { getPythonExecutable } from './python-runtime.js';
+import { resolvePythonExecutable } from './python-runtime.js';
 import {
   quarantinePromptInjection,
   redactBankingPii,
@@ -150,30 +150,33 @@ export function collectDocumentPageImages(
 
   try {
     // Extract embedded images directly from PDF/Office containers first
-    try {
-      const outJson = execFileSync(
-        getPythonExecutable(),
-        ['-m', 'rcsa_engine.document_extract', '--path', absPath, '--extract-images-dir', tmpDir],
-        { cwd: process.cwd(), encoding: 'utf-8', maxBuffer: 2 * 1024 * 1024, timeout: 30_000 }
-      );
-      const parsed = JSON.parse(outJson);
-      if (Array.isArray(parsed.images)) {
-        for (const item of parsed.images.slice(0, maxPages)) {
-          if (item?.path && fs.existsSync(item.path)) {
-            const buf = fs.readFileSync(item.path);
-            if (buf.length > 32) {
-              collected.push({
-                pageNumber: Number(item.page) || collected.length + 1,
-                mimeType: String(item.mime_type || 'image/png'),
-                base64Data: buf.toString('base64'),
-                sourceKind: 'EMBEDDED_PDF_OR_OFFICE',
-              });
+    const pythonBin = resolvePythonExecutable();
+    if (pythonBin) {
+      try {
+        const outJson = execFileSync(
+          pythonBin,
+          ['-m', 'rcsa_engine.document_extract', '--path', absPath, '--extract-images-dir', tmpDir],
+          { cwd: process.cwd(), encoding: 'utf-8', maxBuffer: 2 * 1024 * 1024, timeout: 30_000 }
+        );
+        const parsed = JSON.parse(outJson);
+        if (Array.isArray(parsed.images)) {
+          for (const item of parsed.images.slice(0, maxPages)) {
+            if (item?.path && fs.existsSync(item.path)) {
+              const buf = fs.readFileSync(item.path);
+              if (buf.length > 32) {
+                collected.push({
+                  pageNumber: Number(item.page) || collected.length + 1,
+                  mimeType: String(item.mime_type || 'image/png'),
+                  base64Data: buf.toString('base64'),
+                  sourceKind: 'EMBEDDED_PDF_OR_OFFICE',
+                });
+              }
             }
           }
         }
+      } catch {
+        // ignore and fall through to Chromium render if needed
       }
-    } catch {
-      // ignore and fall through to Chromium render if needed
     }
 
     // If PDF has pages but no embedded JPEG/PNG XObjects (e.g. vector table PDF), rasterize page 1 via Chromium headless

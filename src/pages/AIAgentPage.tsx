@@ -301,7 +301,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
       if (isAbortError(err) || reqId !== latestLoadReqRef.current) return;
       setActionNotice({
         type: 'error',
-        text: t('تعذر تحميل جلسة ORIS AI حالياً، يرجى المحاولة مجدداً.', 'Failed to load ORIS AI session right now.'),
+        text: t('تعذر تحميل جلسة ORCA AI حالياً، يرجى المحاولة مجدداً.', 'Failed to load ORCA AI session right now.'),
       });
     } finally {
       if (reqId === latestLoadReqRef.current) {
@@ -1296,7 +1296,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg sm:text-xl font-extrabold text-[#09331F] dark:text-white flex items-center gap-2 flex-wrap">
                 <span dir="ltr" className="text-[#006547] dark:text-emerald-400 font-black tracking-tight">
-                  ORIS AI
+                  ORCA AI
                 </span>
                 <span aria-hidden="true" className="text-slate-300 dark:text-slate-600 font-normal">
                   ·
@@ -1306,7 +1306,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
                 </span>
               </h2>
               <InfoHint
-                title={t('قدرات ORIS AI متعدد الوسائط', 'ORIS AI Multimodal Capabilities')}
+                title={t('قدرات ORCA AI متعدد الوسائط', 'ORCA AI Multimodal Capabilities')}
                 description={t(
                   'يقرأ المستندات (PDF/Word/Excel/CSV) والصور والجداول المصورة ويجيب على استفساراتك ببساطة ويقترح مصفوفة RCSA وفق قواعد البنك.',
                   'Reads documents (PDF/Word/Excel/CSV) and images, answers questions simply, and prepares rule-checked RCSA proposals.'
@@ -1707,7 +1707,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 placeholder={t(
-                  'الصق هنا أي إجراءات أو جداول أو ملاحظات تفتيش أو بيانات ليقوم ORIS AI بفهمها والرد على أسئلتك حولها...',
+                  'الصق هنا أي إجراءات أو جداول أو ملاحظات تفتيش أو بيانات ليقوم ORCA AI بفهمها والرد على أسئلتك حولها...',
                   'Paste procedures, tables, or audit findings here...'
                 )}
                 className="w-full p-3 text-xs bg-[#F8F8F6] dark:bg-slate-800 border border-[#DCDAD5] dark:border-slate-600 rounded-xl text-slate-900 dark:text-slate-100"
@@ -2078,7 +2078,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
               <div className="flex items-center gap-2.5">
                 <BotIcon className="w-5 h-5 text-[#006547] dark:text-emerald-400" />
                 <h3 className="text-base sm:text-lg font-extrabold text-[#09331F] dark:text-emerald-300">
-                  {t('المحادثة مع ORIS AI', 'Chat with ORIS AI')} ({selectedModelProfile === 'qwen-0.5b' ? t('سريع', 'Fast') : t('دقيق', 'Accurate')})
+                  {t('المحادثة مع ORCA AI', 'Chat with ORCA AI')} ({selectedModelProfile === 'qwen-0.5b' ? t('سريع', 'Fast') : t('دقيق', 'Accurate')})
                 </h3>
               </div>
               <div className="flex items-center gap-2">
@@ -2197,7 +2197,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
                 <div className="p-10 text-center text-sm sm:text-base text-slate-600 dark:text-slate-400 space-y-3 my-auto">
                   <SparklesIcon className="w-10 h-10 text-[#F79C1E] mx-auto opacity-80" />
                   <p className="font-extrabold text-[#09331F] dark:text-emerald-300 text-base sm:text-lg">
-                    {t('مرحباً بك في ORIS AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية', 'Welcome to ORIS AI — Operational Risk Intelligence System')}
+                    {t('مرحباً بك في ORCA AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية', 'Welcome to ORCA AI — Operational Risk Intelligence System')}
                   </p>
                   <p className="max-w-lg mx-auto text-slate-600 dark:text-slate-400 leading-relaxed text-sm sm:text-[15px]">
                     {t(
@@ -2230,7 +2230,7 @@ export const AIAgentPage: React.FC<AIAgentPageProps> = ({
                         }`}
                       >
                         <div className="font-bold text-xs sm:text-[13px] opacity-95 flex items-center justify-between gap-2 pb-1.5 border-b border-current/10">
-                          <span>{isUser ? t('المستخدم المصرفي', 'Banking User') : 'ORIS AI'}</span>
+                          <span>{isUser ? t('المستخدم المصرفي', 'Banking User') : 'ORCA AI'}</span>
                           {!isUser && (
                             <span className="px-2.5 py-0.5 rounded bg-[#09331F] text-[#F79C1E] text-[11px] font-bold">
                               {msgModelBadge}

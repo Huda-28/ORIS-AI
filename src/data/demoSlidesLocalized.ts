@@ -91,12 +91,12 @@ export const DEMO_SLIDES_EN: DemoSlide[] = [
     id: 'ai-copilot-rag',
     number: 7,
     indexLabel: '07',
-    section: 'ORIS AI, Images & Rule Guards',
-    title: 'ORIS AI — Operational Risk Intelligence System: Clear Explanations, Image Reading & Rule Protection',
+    section: 'ORCA AI, Images & Rule Guards',
+    title: 'ORCA AI — Operational Risk Intelligence System: Clear Explanations, Image Reading & Rule Protection',
     subtitle:
       'Reads screenshots and scanned files up to 16 MB, explains policies in plain banking language, enforces Key Risk and dependency rules on edits, and improves from your choices.',
     layout: 'agent',
-    jumpTarget: { label: 'Open ORIS AI', page: 'agent' },
+    jumpTarget: { label: 'Open ORCA AI', page: 'agent' },
     presenterNotes:
       'Highlight four practical breakthroughs: (1) reads uploaded images and table screenshots alongside policy PDFs, (2) answers clarification questions cleanly without clutter, (3) rejects unsupported rule violations (especially Residual-only Key Risk) and asks to edit source drivers first, and (4) adapts continuously from approved edits.',
     keyQuestion: 'What happens if someone asks the assistant to make an unsupported change or bypass a dependency?',
@@ -192,7 +192,7 @@ export const ROLE_MATRIX_SUMMARY_EN: RoleSummaryItem[] = [
     scope: 'Assigned Business Units Only',
     permissions: [
       'Create new drafts or clone approved cycles for update',
-      'Upload documents/images, use ORIS AI & Data Entry',
+      'Upload documents/images, use ORCA AI & Data Entry',
       'Edit draft records, remove unit files, run calculations & submit',
     ],
     restriction: 'Blocked from approving assessments or reviewing own drafts',
@@ -368,7 +368,7 @@ export const METHODOLOGY_SLIDES_AR: MethodologySlide[] = [
     subtitle:
       'عرض تقني ومنهجي معمق يوضح كيف تجمع المنصة بين محرك احتساب حتمي بدقة Python Decimal ومنظومة Hybrid RAG المتقدمة (متجهات + BM25 RRF + نقد ذاتي) ووحدة إدارة القاعدة والملفات.',
     layout: 'deep_cover',
-    jumpTarget: { label: 'فتح ORIS AI', page: 'agent' },
+    jumpTarget: { label: 'فتح ORCA AI', page: 'agent' },
     presenterNotes:
       'مصمم للجان مخاطر النماذج والتدقيق الداخلي ومراجعي المنهجية: يربط كل قاعدة بنكية وصيغة Excel بالتنفيذ الفعلي في الكود ويتتبع التطور من V1 حتى V5.',
     keyQuestion: 'ما المبدأ الهندسي الأساسي الذي تقوم عليه المنصة؟',
@@ -439,7 +439,7 @@ export const METHODOLOGY_SLIDES_AR: MethodologySlide[] = [
     subtitle:
       'كيف عالجت خمس مراحل هندسية موثقة ضعف الاستدعاء والصور الممسوحة وتكسر الجداول وأخطاء البنية حتى جاهزية 2026.',
     layout: 'evolution_timeline',
-    jumpTarget: { label: 'اختبار ORIS AI المطور', page: 'agent' },
+    jumpTarget: { label: 'اختبار ORCA AI المطور', page: 'agent' },
     presenterNotes:
       'توثق هذه الشريحة المسار الكامل من V1 (4301a33) مروراً بـ V2 وV3 Hybrid RAG وV4 معايرة البنك وصولاً إلى V5 الرؤية الحاسوبية وإعادة الترتيب المرحلية.',
   },

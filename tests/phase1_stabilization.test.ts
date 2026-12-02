@@ -149,7 +149,7 @@ describe('Phase 1 Stabilization — Security, Data Integrity & Integration Harde
     assert.ok(!makerRoles.includes('RISK_ADMIN'), 'MAKER must not be RISK_ADMIN');
   });
 
-  test('7. Fail-Secure Secret Management in Production: Missing JWT secret throws error in production', () => {
+  test('7. Automatic Cryptographic JWT Secret Management: Auto-generates 256-bit key in production/dev when unset or placeholder', () => {
     const origEnv = process.env.NODE_ENV;
     const origSecret = process.env.JWT_SECRET;
     const origRcsaSecret = process.env.RCSA_SECRET;
@@ -157,13 +157,42 @@ describe('Phase 1 Stabilization — Security, Data Integrity & Integration Harde
       process.env.NODE_ENV = 'production';
       delete process.env.JWT_SECRET;
       delete process.env.RCSA_SECRET;
+
+      const autoSecret1 = getJwtSecret();
+      const autoSecret2 = getJwtSecret();
+      assert.equal(autoSecret1, autoSecret2, 'Auto-generated secret must stay consistent within the process');
+      assert.ok(/^[a-f0-9]{64}$/.test(autoSecret1), 'Auto-generated secret must be 256-bit hex (64 hex chars)');
+      assert.equal(autoSecret1.includes('nbe-rcsa-dev-secret'), false, 'Must never fall back to hardcoded static secret');
+
+      // Weak placeholders or short secrets must also be rejected in favor of strong auto secret
+      for (const weak of [
+        'nbe-rcsa-dev-secret-key-2026',
+        'nbe-rcsa-dev-secret-key-2026-development-only',
+        'nbe_rcsa_dev_secret_2026_change_in_prod',
+        'my-change-me-key',
+        'too-short',
+      ]) {
+        process.env.JWT_SECRET = weak;
+        assert.equal(getJwtSecret(), autoSecret1, `Weak secret "${weak}" must be rejected`);
+      }
+
+      // Strong configured secret must be honored cleanly
+      const strongConfigured = '9c3e2b7a1f4d8e6c0a5b9d2e7f1a4c8b6d0e3f5a2c9b7d4e1f8a3c6b5d0e2f9a';
+      process.env.JWT_SECRET = strongConfigured;
+      assert.equal(getJwtSecret(), strongConfigured, 'Strong configured JWT_SECRET must be used');
+
+      // Unsigned alg:none JWT must be rejected
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+      const payload = Buffer.from(JSON.stringify({ sub: 'EMP-9009' })).toString('base64url');
       assert.throws(() => {
-        getJwtSecret();
-      }, /FATAL SECURITY/);
+        jwt.verify(`${header}.${payload}.`, getJwtSecret(), { algorithms: ['HS256'] });
+      });
     } finally {
       process.env.NODE_ENV = origEnv;
-      if (origSecret) process.env.JWT_SECRET = origSecret;
-      if (origRcsaSecret) process.env.RCSA_SECRET = origRcsaSecret;
+      if (origSecret !== undefined) process.env.JWT_SECRET = origSecret;
+      else delete process.env.JWT_SECRET;
+      if (origRcsaSecret !== undefined) process.env.RCSA_SECRET = origRcsaSecret;
+      else delete process.env.RCSA_SECRET;
     }
   });
 

@@ -1412,7 +1412,7 @@ export const BackendRCSAPage: React.FC<BackendRCSAPageProps> = ({
                   </div>
                   <div>
                     <div className="text-xs font-bold text-[#09331F] dark:text-emerald-200">
-                      {t('ORIS AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية', 'ORIS AI — Operational Risk Intelligence System')}
+                      {t('ORCA AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية', 'ORCA AI — Operational Risk Intelligence System')}
                     </div>
                     <div className="text-[11px] text-slate-700 dark:text-slate-300">
                       {t('يمكنك الانتقال لفحص ومطابقة المستندات المرفوعة مع كشف ESG وقاعدة الحوادث ضمن نفس الجلسة والعودة دون فقدان أي بيانات.', 'Analyze uploaded files against ESG and incident logs in the same session without losing state.')}
@@ -1434,7 +1434,7 @@ export const BackendRCSAPage: React.FC<BackendRCSAPageProps> = ({
                   }}
                   className="min-h-10 px-4 py-2 rounded-xl bg-[#006547] text-white hover:bg-[#09331F] text-xs font-bold flex items-center gap-1.5 shadow-xs shrink-0 cursor-pointer whitespace-nowrap"
                 >
-                  <span>{t('الانتقال إلى ORIS AI', 'Open ORIS AI')}</span>
+                  <span>{t('الانتقال إلى ORCA AI', 'Open ORCA AI')}</span>
                   {isRtl ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
                 </button>
               </div>

@@ -285,10 +285,16 @@ export function buildOfficialRcsaReportModel(params: {
   ).trim();
   const unitCode = String(unit?.code || unitId).trim();
 
-  const firstObjective =
-    risks
-      .map((r) => String(r?.current_draft_input?.strategic_objective || '').trim())
-      .find((s) => s.length > 0) || 'التركيز علي العملاء و تعظيم الأرباح';
+  const uniqueObjectives = Array.from(
+    new Set(
+      risks
+        .map((r) => String(r?.current_draft_input?.strategic_objective || '').trim())
+        .filter((s) => s.length > 0)
+    )
+  );
+  const firstObjective = uniqueObjectives[0] || 'التركيز علي العملاء و تعظيم الأرباح';
+  const bannerObjective =
+    uniqueObjectives.length > 0 ? uniqueObjectives.join(' — ') : firstObjective;
 
   const workflowStatus = String(
     assessment?.workflow_status || assessment?.status || 'DRAFT'
@@ -488,7 +494,7 @@ export function buildOfficialRcsaReportModel(params: {
     unit_name_en: unitNameEn,
     unit_code: unitCode,
     title_ar: `نموذج المخاطر الافتراضي "${unitNameAr}"`,
-    strategic_objective_ar: firstObjective,
+    strategic_objective_ar: bannerObjective,
     workflow_status: workflowStatus,
     status_badge_ar: statusBadgeAr,
     is_approved: isApproved,
@@ -531,7 +537,7 @@ export function buildOfficialRcsaReportHtml(
   const badgeBg = theme === 'nbe_emerald' ? '#006547' : '#FFFFFF';
   const badgeColor = theme === 'nbe_emerald' ? '#F79C1E' : '#963634';
   const subTitleColor = theme === 'nbe_emerald' ? '#A7F3D0' : '#FEE2E2';
-  const logoSrc = options?.logoDataUri || '/assets/nbe-logo-white.png';
+  const logoSrc = options?.logoDataUri || '/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg';
 
   const rowsHtml: string[] = [];
 
@@ -642,6 +648,7 @@ export function buildOfficialRcsaReportHtml(
       display: flex;
       align-items: stretch;
       min-height: 28px;
+      border-top: 1.5px solid #000000;
     }
     .official-objective-label {
       width: 140px;
@@ -762,6 +769,10 @@ export function buildOfficialRcsaReportHtml(
   <div class="official-title-box">
     <div class="official-title-main">
       ${escapeHtml(model.title_ar)}
+    </div>
+    <div class="official-objective-row">
+      <div class="official-objective-label">الأهداف الاستراتيجية</div>
+      <div class="official-objective-value">${escapeHtml(model.strategic_objective_ar)}</div>
     </div>
   </div>
   <div class="official-meta-strip">

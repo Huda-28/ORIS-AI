@@ -15,8 +15,8 @@ interface HeaderProps {
 const PAGE_LABELS: Record<PageId, { ar: string; en: string }> = {
   dashboard: { ar: 'لوحة المعلومات التنفيذية', en: 'Executive Risk Dashboard' },
   agent: {
-    ar: 'ORIS AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية',
-    en: 'ORIS AI — Operational Risk Intelligence System',
+    ar: 'ORCA AI — نظام الذكاء الاصطناعي لتحليل وتقييم المخاطر التشغيلية والضوابط الرقابية',
+    en: 'ORCA AI — Operational Risk Intelligence System',
   },
   'backend-rcsa': { ar: 'إعداد تقييم مخاطر موجه', en: 'Guided RCSA Assessment' },
   'business-units': { ar: 'الوحدات التنظيمية وسجل التقييمات', en: 'Business Units & History' },
@@ -90,13 +90,13 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onSelectPage?.('dashboard')}
-              className="h-10 flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F79C1E] rounded-lg group"
+              className="h-10 sm:h-11 flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F79C1E] rounded-lg overflow-hidden bg-[#074723] border border-white/15 group"
             >
               <img
-                src="/assets/nbe-logo-white.png"
-                alt={t('البنك الأهلي المصري - National Bank of Egypt', 'National Bank of Egypt')}
+                src="/assets/aistudio/WhatsApp_Image_2026-11-29_at_19.20.26_c7618600.jpeg"
+                alt="ORCA AI Platform"
                 referrerPolicy="no-referrer"
-                className="h-7 sm:h-9 w-auto object-contain max-w-[105px] sm:max-w-[175px] transition-transform duration-150 group-hover:scale-[1.01]"
+                className="h-full w-auto aspect-[16/9] object-contain transition-transform duration-150 group-hover:scale-[1.02]"
               />
             </button>
           </HoverTooltip>
@@ -108,8 +108,8 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <h1 className="text-sm font-bold tracking-tight text-white font-['Cairo'] truncate">
               {t(
-                'منصة التقييم الذاتي للمخاطر والضوابط الرقابية (RCSA)',
-                'Operational Risk & Control Self-Assessment (RCSA)'
+                'ORCA AI Platform — التقييم الذاتي للمخاطر والضوابط الرقابية (RCSA)',
+                'ORCA AI Platform — Operational Risk & Control Self-Assessment (RCSA)'
               )}
             </h1>
 
