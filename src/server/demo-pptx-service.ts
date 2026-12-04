@@ -2609,8 +2609,8 @@ export async function generateAnimatedPptxBuffer(
 
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
-  pptx.author = 'National Bank of Egypt — Operational Risk RCSA Platform';
-  pptx.company = 'National Bank of Egypt';
+  pptx.author = 'ORCA AI Platform';
+  pptx.company = 'ORCA AI Platform';
   pptx.rtlMode = isRtl;
 
   const whiteLogo = resolveWhiteLogoBase64();
